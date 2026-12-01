@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" shape-rendering="crispEdges">
+  <!-- Butin : coffre au trésor en pixel art (grille 16x16, 1 pixel = 32 unités) -->
+  <rect width="512" height="512" rx="112" fill="#1e3a5f" shape-rendering="geometricPrecision"/>
+  <g transform="translate(0 16)">
+    <!-- pièces qui débordent -->
+    <rect x="192" y="96" width="128" height="32" fill="#f2c14e"/>
+    <rect x="224" y="96" width="32" height="32" fill="#fff3b0"/>
+    <rect x="128" y="128" width="256" height="32" fill="#f2c14e"/>
+    <rect x="160" y="128" width="32" height="32" fill="#d99a1e"/>
+    <rect x="288" y="128" width="32" height="32" fill="#d99a1e"/>
+    <rect x="320" y="128" width="32" height="32" fill="#fff3b0"/>
+    <!-- couvercle -->
+    <rect x="96" y="160" width="320" height="32" fill="#a86b32"/>
+    <rect x="64" y="192" width="384" height="32" fill="#a86b32"/>
+    <rect x="64" y="224" width="384" height="32" fill="#8b5a2b"/>
+    <!-- bande dorée -->
+    <rect x="64" y="256" width="384" height="32" fill="#f2c14e"/>
+    <!-- corps -->
+    <rect x="64" y="288" width="384" height="96" fill="#7a4a22"/>
+    <rect x="64" y="384" width="384" height="32" fill="#5e3818"/>
+    <!-- sangles -->
+    <rect x="128" y="160" width="32" height="256" fill="#d99a1e"/>
+    <rect x="352" y="160" width="32" height="256" fill="#d99a1e"/>
+    <!-- serrure -->
+    <rect x="208" y="240" width="96" height="96" fill="#ffd866"/>
+    <rect x="240" y="272" width="32" height="40" fill="#3b2412"/>
+    <!-- ombre -->
+    <rect x="96" y="416" width="320" height="16" fill="#142a47"/>
+  </g>
+</svg>
