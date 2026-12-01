@@ -37,6 +37,18 @@ export function Dashboard({ month, setMonth, onEdit, goTo }: {
   const variablePerDay = Math.round(variableExp / dayNow);
   const projectedExp = fixedExp + upExp + variablePerDay * dim;
   const resteAVivre = t.cash - upExp - upSave + upInc;
+
+  // Mois en cours : taux prévisionnel (prélèvements à venir, puis rythme des dépenses courantes dès le 5).
+  const forecastIncome = t.income + upInc;
+  const forecastExp = dayNow >= 5 ? projectedExp : t.expense + upExp;
+  const shownRate = isCurrent
+    ? (forecastIncome ? ((forecastIncome - forecastExp) / forecastIncome) * 100 : null)
+    : savingRate;
+  const rateSub = isCurrent
+    ? (dayNow >= 5
+        ? `Prévision fin de mois · réel à ce jour : ${savingRate === null ? '—' : fmtPct(savingRate)}`
+        : `Prévision avec les prélèvements à venir · réel à ce jour : ${savingRate === null ? '—' : fmtPct(savingRate)}`)
+    : `Revenus − dépenses : ${money(t.balance)}`;
   const daysForAvg = isCurrent ? dayNow : dim;
 
   const cats = byCategory(txs);
@@ -62,8 +74,7 @@ export function Dashboard({ month, setMonth, onEdit, goTo }: {
         <Kpi label="Dépenses" tone="expense" value={money(t.expense)} sub={<Delta pct={pctChange(t.expense, p.expense)} goodWhenUp={false} suffix=" vs mois préc." />} />
         <Kpi label="Mis de côté" value={money(t.saved)}
           sub={t.saved < 0 ? "Retiré de ton épargne ce mois" : t.saved > 0 ? 'Versé sur ton épargne ce mois' : "Aucun mouvement d'épargne"} />
-        <Kpi label="Taux d'épargne" value={savingRate === null ? '—' : fmtPct(savingRate)}
-          sub={`Revenus − dépenses : ${money(t.balance)}`} />
+        <Kpi label={isCurrent ? "Taux d'épargne prévu" : "Taux d'épargne"} value={shownRate === null ? '—' : fmtPct(shownRate)} sub={rateSub} />
       </section>
 
       {isCurrent && (
