@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PAYMENT_METHODS, type Transaction, type TxType } from '../db';
+import { isSavings, PAYMENT_METHODS, type Transaction, type TxType } from '../db';
 import { recurringTxId, saveRecurring, saveTransaction, softDelete, useCategories } from '../data';
 import { centsToInput, parseAmount, todayISO, uid } from '../utils';
 import { ConfirmButton, Modal } from './ui';
@@ -75,6 +75,10 @@ export function TransactionForm({ tx, onClose }: { tx: Transaction | null; onClo
             ))}
           </div>
         </fieldset>
+
+        {isSavings(categoryId) && (
+          <p className="hint">🐷 Mouvement d'épargne : il n'est compté ni dans tes dépenses ni dans tes revenus.</p>
+        )}
 
         <div className="row2">
           <label className="field"><span>Date</span>

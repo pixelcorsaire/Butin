@@ -50,6 +50,7 @@ export function Transactions({ month, setMonth, onEdit }: { month: string; setMo
         <span>{filtered.length} opération{filtered.length > 1 ? 's' : ''}</span>
         <span className="income-text">+{money(t.income)}</span>
         <span className="expense-text">−{money(t.expense)}</span>
+        {t.saved !== 0 && <span className="saving-text">🐷 {money(t.saved)}</span>}
       </div>
 
       {groups.length === 0 && <p className="empty card">Aucune opération.</p>}

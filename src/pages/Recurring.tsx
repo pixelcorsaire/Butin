@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PAYMENT_METHODS, type Recurring, type TxType } from '../db';
+import { isSavings, PAYMENT_METHODS, SAVINGS_IN, SAVINGS_OUT, type Recurring, type TxType } from '../db';
 import { saveRecurring, softDelete, useCategories, useCategoryMap, useRecurrings } from '../data';
 import { centsToInput, currentMonth, money, monthLabel, parseAmount, uid } from '../utils';
 import { ConfirmButton, Kpi, Modal } from '../components/ui';
@@ -10,8 +10,10 @@ export function RecurringPage() {
   const [editing, setEditing] = useState<Recurring | 'new' | null>(null);
 
   const active = recs.filter((r) => r.active && (!r.endMonth || r.endMonth >= currentMonth()));
-  const exp = active.filter((r) => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
-  const inc = active.filter((r) => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+  const sum = (f: (r: Recurring) => boolean) => active.filter(f).reduce((s, r) => s + r.amount, 0);
+  const exp = sum((r) => r.type === 'expense' && !isSavings(r.categoryId));
+  const inc = sum((r) => r.type === 'income' && !isSavings(r.categoryId));
+  const save = sum((r) => r.categoryId === SAVINGS_OUT) - sum((r) => r.categoryId === SAVINGS_IN);
   const subs = active.filter((r) => r.type === 'expense' && r.categoryId === 'cat-abonnements').reduce((s, r) => s + r.amount, 0);
 
   return (
@@ -24,8 +26,10 @@ export function RecurringPage() {
       <section className="kpis">
         <Kpi label="Dépenses fixes / mois" tone="expense" value={money(exp)} sub={`Soit ${money(exp * 12)} par an`} />
         <Kpi label="Revenus fixes / mois" tone="income" value={money(inc)} sub={`Soit ${money(inc * 12)} par an`} />
-        <Kpi label="Reste après charges fixes" value={money(inc - exp)} sub="Par mois" />
+        <Kpi label="Reste après charges fixes" value={money(inc - exp - save)}
+          sub={save ? `Par mois, après ${money(save)} d'épargne programmée` : 'Par mois'} />
         <Kpi label="Abonnements" value={money(subs)} sub={`${money(subs * 12)} par an`} />
+        {save !== 0 && <Kpi label="Épargne programmée" value={money(save)} sub={`Soit ${money(save * 12)} par an`} />}
       </section>
 
       <section className="card">
@@ -44,7 +48,7 @@ export function RecurringPage() {
                       Le {r.day} de chaque mois · {r.payment}{ended ? ' · en pause / terminé' : ''} · {money(r.amount * 12)}/an
                     </span>
                   </span>
-                  <span className={`tx-amount ${r.type}`}>{r.type === 'income' ? '+' : '−'}{money(r.amount)}</span>
+                  <span className={`tx-amount ${isSavings(r.categoryId) ? 'saving' : r.type}`}>{r.type === 'income' ? '+' : '−'}{money(r.amount)}</span>
                 </button>
               </li>
             );

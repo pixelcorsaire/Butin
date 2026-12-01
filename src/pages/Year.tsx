@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { byCategory, totals, useCategoryMap, useTransactions, yearRange } from '../data';
+import { isSavings } from '../db';
 import { MONTHS, MONTHS_SHORT, fmtPct, money, money0, pctChange, todayISO } from '../utils';
 import { BarList, Delta, Kpi, YearNav } from '../components/ui';
 import { useChartColors } from '../charts';
@@ -34,7 +35,7 @@ export function Year({ year, setYear }: { year: number; setYear: (y: number) => 
   const active = monthly.slice(0, completed).filter((m) => m.income || m.expense);
   const maxMonth = active.length ? active.reduce((a, b) => (b.expense > a.expense ? b : a)) : null;
   const minMonth = active.length ? active.reduce((a, b) => (b.expense < a.expense ? b : a)) : null;
-  const biggest = txs.filter((x) => x.type === 'expense').reduce<typeof txs[number] | null>((a, b) => (!a || b.amount > a.amount ? b : a), null);
+  const biggest = txs.filter((x) => x.type === 'expense' && !isSavings(x.categoryId)).reduce<typeof txs[number] | null>((a, b) => (!a || b.amount > a.amount ? b : a), null);
 
   const cats = byCategory(txs);
   const prevCats = byCategory(prevComparable);
@@ -57,7 +58,7 @@ export function Year({ year, setYear }: { year: number; setYear: (y: number) => 
   }));
 
   const payMap = new Map<string, number>();
-  for (const x of txs) if (x.type === 'expense') payMap.set(x.payment, (payMap.get(x.payment) ?? 0) + x.amount);
+  for (const x of txs) if (x.type === 'expense' && !isSavings(x.categoryId)) payMap.set(x.payment, (payMap.get(x.payment) ?? 0) + x.amount);
   const payRows = [...payMap.entries()].sort((a, b) => b[1] - a[1]).map(([id, value]) => ({ id, value, label: id, icon: '💳' }));
 
   const selected = selCat ? catMap.get(selCat) : null;
@@ -82,7 +83,8 @@ export function Year({ year, setYear }: { year: number; setYear: (y: number) => 
       <section className="kpis">
         <Kpi label="Revenus de l'année" tone="income" value={money(t.income)} sub={<Delta pct={pctChange(t.income, p.income)} goodWhenUp suffix={vsLabel} />} />
         <Kpi label="Dépenses de l'année" tone="expense" value={money(t.expense)} sub={<Delta pct={pctChange(t.expense, p.expense)} goodWhenUp={false} suffix={vsLabel} />} />
-        <Kpi label="Épargne de l'année" value={money(t.balance)} sub={`${year - 1}${year === nowY ? " (même période)" : ""} : ${money(p.balance)}`} />
+        <Kpi label="Épargne de l'année" value={money(t.balance)}
+          sub={`Dont ${money(t.saved)} placés · ${year - 1}${year === nowY ? ' (même période)' : ''} : ${money(p.balance)}`} />
         <Kpi label="Taux d'épargne" value={savingRate === null ? '—' : fmtPct(savingRate)} sub={`Moyenne : ${money(Math.round(t.expense / divisor))} dépensés / mois`} />
       </section>
 

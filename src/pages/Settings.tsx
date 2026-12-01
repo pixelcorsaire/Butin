@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { db, type Category, type TableName, type TxType } from '../db';
+import { db, isSavings, type Category, type TableName, type TxType } from '../db';
 import { saveCategory, softDelete, useCategories } from '../data';
 import { signIn, signOut, supabase, syncNow, useSyncState } from '../sync';
 import { centsToInput, parseAmount, todayISO, uid } from '../utils';
@@ -153,7 +153,7 @@ function CategoryForm({ cat, defaultType, nextPosition, onClose }: { cat: Catego
           <label className="field"><span>Icône (emoji)</span><input value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} /></label>
           <label className="field"><span>Nom</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoFocus /></label>
         </div>
-        {type === 'expense' && (
+        {type === 'expense' && !(cat && isSavings(cat.id)) && (
           <label className="field"><span>Budget mensuel (€, facultatif)</span>
             <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="ex. 400" />
           </label>

@@ -1,6 +1,6 @@
-import type { Transaction } from '../db';
+import { isSavings, SAVINGS_IN, SAVINGS_OUT, type Recurring, type Transaction } from '../db';
 import { byCategory, monthRange, totals, upcomingRecurring, useCategories, useCategoryMap, useRecurrings, useTransactions } from '../data';
-import { addMonths, currentMonth, daysInMonth, fmtPct, money, pctChange, todayISO } from '../utils';
+import { addMonths, currentMonth, dateInMonth, daysInMonth, fmtPct, money, MONTHS_SHORT, pctChange, todayISO } from '../utils';
 import { BarList, BudgetGauge, Delta, Kpi, MonthNav } from '../components/ui';
 import { TxRow } from '../components/TxRow';
 
@@ -24,13 +24,19 @@ export function Dashboard({ month, setMonth, onEdit, goTo }: {
   // Mois en cours : prévisions
   const isCurrent = month === currentMonth();
   const upcoming = isCurrent ? upcomingRecurring(recurrings, month) : [];
-  const upExp = upcoming.filter((r) => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
-  const upInc = upcoming.filter((r) => r.type === 'income').reduce((s, r) => s + r.amount, 0);
+  const sum = (f: (r: Recurring) => boolean) => upcoming.filter(f).reduce((s, r) => s + r.amount, 0);
+  const upExp = sum((r) => r.type === 'expense' && !isSavings(r.categoryId));
+  const upInc = sum((r) => r.type === 'income' && !isSavings(r.categoryId));
+  const upSave = sum((r) => r.categoryId === SAVINGS_OUT) - sum((r) => r.categoryId === SAVINGS_IN);
+  const nbExp = upcoming.filter((r) => r.type === 'expense' && !isSavings(r.categoryId)).length;
   const dayNow = Number(todayISO().slice(8, 10));
   const dim = daysInMonth(month);
-  const fixedExp = txs.filter((x) => x.type === 'expense' && x.recurringId).reduce((s, x) => s + x.amount, 0);
+  const daysLeft = dim - dayNow + 1;
+  const fixedExp = txs.filter((x) => x.type === 'expense' && x.recurringId && !isSavings(x.categoryId)).reduce((s, x) => s + x.amount, 0);
   const variableExp = t.expense - fixedExp;
-  const projectedExp = fixedExp + upExp + Math.round((variableExp / dayNow) * dim);
+  const variablePerDay = Math.round(variableExp / dayNow);
+  const projectedExp = fixedExp + upExp + variablePerDay * dim;
+  const resteAVivre = t.cash - upExp - upSave + upInc;
   const daysForAvg = isCurrent ? dayNow : dim;
 
   const cats = byCategory(txs);
@@ -45,7 +51,7 @@ export function Dashboard({ month, setMonth, onEdit, goTo }: {
       };
     });
 
-  const budgets = categories.filter((c) => c.type === 'expense' && c.budget);
+  const budgets = categories.filter((c) => c.type === 'expense' && c.budget && !isSavings(c.id));
 
   return (
     <div className="page">
@@ -54,24 +60,63 @@ export function Dashboard({ month, setMonth, onEdit, goTo }: {
       <section className="kpis">
         <Kpi label="Revenus" tone="income" value={money(t.income)} sub={<Delta pct={pctChange(t.income, p.income)} goodWhenUp suffix=" vs mois préc." />} />
         <Kpi label="Dépenses" tone="expense" value={money(t.expense)} sub={<Delta pct={pctChange(t.expense, p.expense)} goodWhenUp={false} suffix=" vs mois préc." />} />
-        <Kpi label="Solde du mois" value={money(t.balance)} sub={t.balance >= 0 ? 'Tu as dépensé moins que tes revenus' : 'Tu as dépensé plus que tes revenus'} />
-        <Kpi label="Taux d'épargne" value={savingRate === null ? '—' : fmtPct(savingRate)} sub="Part des revenus non dépensée" />
+        <Kpi label="Mis de côté" value={money(t.saved)}
+          sub={t.saved < 0 ? "Retiré de ton épargne ce mois" : t.saved > 0 ? 'Versé sur ton épargne ce mois' : "Aucun mouvement d'épargne"} />
+        <Kpi label="Taux d'épargne" value={savingRate === null ? '—' : fmtPct(savingRate)}
+          sub={`Revenus − dépenses : ${money(t.balance)}`} />
       </section>
 
       {isCurrent && (
         <section className="card">
-          <h3>Prévisions de fin de mois</h3>
+          <div className="card-head">
+            <h3>Prévisions de fin de mois</h3>
+            <span className="muted small">{daysLeft} jour{daysLeft > 1 ? 's' : ''} restant{daysLeft > 1 ? 's' : ''}</span>
+          </div>
           <div className="stats">
-            <div><span className="muted">Prélèvements à venir</span><strong>{money(upExp)}</strong></div>
-            <div><span className="muted">Reste à vivre</span><strong>{money(t.balance - upExp + upInc)}</strong></div>
+            <div>
+              <span className="muted">Reste à vivre</span>
+              <strong className={resteAVivre < 0 ? 'bad-text' : ''}>{money(resteAVivre)}</strong>
+              <span className="muted small">≈ {money(Math.max(0, Math.round(resteAVivre / daysLeft)))} / jour</span>
+            </div>
+            <div>
+              <span className="muted">Prélèvements à venir</span>
+              <strong>{money(upExp)}</strong>
+              <span className="muted small">{nbExp} opération{nbExp > 1 ? 's' : ''}</span>
+            </div>
+            {upSave !== 0 && (
+              <div><span className="muted">Épargne programmée</span><strong>{money(upSave)}</strong><span className="muted small">🐷 virements à venir</span></div>
+            )}
+            {upInc > 0 && (
+              <div><span className="muted">Revenus attendus</span><strong className="income-text">+{money(upInc)}</strong></div>
+            )}
             <div>
               <span className="muted">Dépenses estimées fin de mois</span>
-              <strong>{dayNow >= 5 ? money(projectedExp) : '— (dès le 5 du mois)'}</strong>
+              <strong>{dayNow >= 5 ? money(projectedExp) : '—'}</strong>
+              <span className="muted small">{dayNow >= 5 ? `Au rythme de ${money(variablePerDay)} / jour hors fixes` : 'Calculé à partir du 5 du mois'}</span>
             </div>
-            <div><span className="muted">Dépenses variables / jour</span><strong>{money(Math.round(variableExp / dayNow))}</strong></div>
           </div>
+
           {upcoming.length > 0 && (
-            <p className="hint">À venir : {upcoming.map((r) => `${r.note || catMap.get(r.categoryId)?.name} (le ${r.day})`).join(', ')}</p>
+            <>
+              <h4 className="upcoming-title">À venir</h4>
+              <ul className="upcoming">
+                {upcoming.map((r) => {
+                  const c = catMap.get(r.categoryId);
+                  const inDays = Number(dateInMonth(month, r.day).slice(8, 10)) - dayNow;
+                  const saving = isSavings(r.categoryId);
+                  return (
+                    <li key={r.id} className={inDays <= 3 ? 'soon' : ''}>
+                      <span className="up-date"><strong>{Number(dateInMonth(month, r.day).slice(8, 10))}</strong><span>{MONTHS_SHORT[Number(month.slice(5, 7)) - 1]}</span></span>
+                      <span className="tx-main">
+                        <span className="tx-title"><span aria-hidden>{c?.icon ?? '❔'}</span> {r.note || c?.name}</span>
+                        <span className="tx-sub">{inDays === 1 ? 'demain' : `dans ${inDays} j`} · {r.payment}{r.note && c ? ` · ${c.name}` : ''}</span>
+                      </span>
+                      <span className={`tx-amount ${saving ? 'saving' : r.type}`}>{r.type === 'income' ? '+' : '−'}{money(r.amount)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </section>
       )}

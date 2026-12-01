@@ -1,4 +1,4 @@
-import type { Category, Transaction } from '../db';
+import { isSavings, type Category, type Transaction } from '../db';
 import { money } from '../utils';
 
 export function TxRow({ tx, cat, onClick, showDate }: { tx: Transaction; cat?: Category; onClick: () => void; showDate?: boolean }) {
@@ -15,7 +15,7 @@ export function TxRow({ tx, cat, onClick, showDate }: { tx: Transaction; cat?: C
             {showDate ? ` · ${tx.date.slice(8, 10)}/${tx.date.slice(5, 7)}` : ''}
           </span>
         </span>
-        <span className={`tx-amount ${tx.type}`}>{tx.type === 'income' ? '+' : '−'}{money(tx.amount)}</span>
+        <span className={`tx-amount ${isSavings(tx.categoryId) ? 'saving' : tx.type}`}>{tx.type === 'income' ? '+' : '−'}{money(tx.amount)}</span>
       </button>
     </li>
   );

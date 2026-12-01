@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Category, type Recurring, type Transaction } from './db';
+import { db, isSavings, SAVINGS_IN, SAVINGS_OUT, type Category, type Recurring, type Transaction } from './db';
 import { addMonths, currentMonth, dateInMonth, todayISO } from './utils';
 import { scheduleSync } from './sync';
 
@@ -119,14 +119,30 @@ export function upcomingRecurring(recs: Recurring[], ym: string) {
 
 // ---------- Calculs ----------
 
+/**
+ * income / expense : hors mouvements d'épargne.
+ * saved : versé sur l'épargne moins retiré.
+ * balance : revenus − dépenses (ce que tu n'as pas dépensé).
+ * cash : ce qui reste réellement sur le compte (balance − saved).
+ */
 export function totals(txs: Transaction[]) {
-  let income = 0, expense = 0;
-  for (const t of txs) t.type === 'income' ? (income += t.amount) : (expense += t.amount);
-  return { income, expense, balance: income - expense };
+  let income = 0, expense = 0, savedIn = 0, savedOut = 0;
+  for (const t of txs) {
+    if (t.categoryId === SAVINGS_OUT && t.type === 'expense') savedIn += t.amount;
+    else if (t.categoryId === SAVINGS_IN && t.type === 'income') savedOut += t.amount;
+    else if (t.type === 'income') income += t.amount;
+    else expense += t.amount;
+  }
+  const balance = income - expense;
+  const saved = savedIn - savedOut;
+  return { income, expense, balance, savedIn, savedOut, saved, cash: balance - saved };
 }
 
+/** Totaux par catégorie, hors épargne. */
 export function byCategory(txs: Transaction[], type: 'expense' | 'income' = 'expense') {
   const map = new Map<string, number>();
-  for (const t of txs) if (t.type === type) map.set(t.categoryId, (map.get(t.categoryId) ?? 0) + t.amount);
+  for (const t of txs) {
+    if (t.type === type && !isSavings(t.categoryId)) map.set(t.categoryId, (map.get(t.categoryId) ?? 0) + t.amount);
+  }
   return map;
 }

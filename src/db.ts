@@ -91,14 +91,28 @@ const DEFAULT_CATEGORIES: Array<[string, string, string, TxType]> = [
   ['cat-remboursements', 'Remboursements', '↩️', 'income'],
   ['cat-ventes', 'Ventes', '🏷️', 'income'],
   ['cat-autre-rev', 'Autre revenu', '💶', 'income'],
+  ['cat-retrait-epargne', "Retrait d'épargne", '🏦', 'income'],
 ];
 
+/**
+ * Épargne : un versement (dépense « Épargne ») ou un retrait (revenu « Retrait d'épargne »)
+ * est un simple transfert d'argent. Il n'est compté ni dans les dépenses ni dans les revenus.
+ */
+export const SAVINGS_OUT = 'cat-epargne';
+export const SAVINGS_IN = 'cat-retrait-epargne';
+export const isSavings = (categoryId: string) => categoryId === SAVINGS_OUT || categoryId === SAVINGS_IN;
+
+/**
+ * Crée les catégories par défaut absentes (y compris celles ajoutées dans une version récente).
+ * Une catégorie supprimée reste marquée supprimée : elle n'est pas recréée.
+ */
 export async function seedDefaults() {
-  if ((await db.categories.count()) > 0) return;
+  const existing = new Set((await db.categories.toArray()).map((c) => c.id));
   // updatedAt = 0 : la version du serveur, si elle existe, l'emporte toujours.
-  await db.categories.bulkPut(
-    DEFAULT_CATEGORIES.map(([id, name, icon, type], i) => ({
-      id, name, icon, type, budget: null, position: i, updatedAt: 0, deleted: false, dirty: 1,
-    })),
-  );
+  const missing = DEFAULT_CATEGORIES
+    .map(([id, name, icon, type], i) => ({
+      id, name, icon, type, budget: null, position: i, updatedAt: 0, deleted: false, dirty: 1 as const,
+    }))
+    .filter((c) => !existing.has(c.id));
+  if (missing.length) await db.categories.bulkPut(missing);
 }
