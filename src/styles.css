@@ -297,3 +297,27 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .bad-text { color: var(--bad-text); }
 .saving-text { color: var(--accent); }
 @media (min-width: 900px) { .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+
+/* ---------- Import de relevé ---------- */
+@media (min-width: 700px) { .modal.wide { max-width: 760px; } }
+.import-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.import-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.import-list li { display: flex; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--border); }
+.import-list li.off .import-top, .import-list li.off .import-bottom { opacity: 0.5; }
+.import-check { padding-top: 2px; }
+.import-check input { width: 20px; height: 20px; min-height: 0; }
+.import-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.import-top { display: flex; justify-content: space-between; gap: 10px; }
+.import-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.import-main select { min-height: 36px; padding: 4px 8px; font-size: 0.88rem; }
+@media (min-width: 700px) {
+  .import-main { display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-areas: "top sel" "bottom sel"; column-gap: 14px; }
+  .import-top { grid-area: top; }
+  .import-bottom { grid-area: bottom; }
+  .import-main select { grid-area: sel; align-self: center; }
+}
+.badge { font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.badge-review { background: var(--status-warning); color: #000; }
+.badge-internal { background: var(--accent); color: var(--accent-ink); }
+.ok-text { color: var(--good-text); font-weight: 600; margin: 0; }
+.sticky-actions { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); background: var(--page); padding: 10px 0; margin-bottom: -10px; }

@@ -4,6 +4,7 @@ import { monthRange, totals, useCategories, useCategoryMap, useTransactions } fr
 import { dayLabel, money } from '../utils';
 import { MonthNav } from '../components/ui';
 import { TxRow } from '../components/TxRow';
+import { ImportStatement } from '../components/ImportStatement';
 
 export function Transactions({ month, setMonth, onEdit }: { month: string; setMonth: (m: string) => void; onEdit: (t: Transaction) => void }) {
   const txs = useTransactions(...monthRange(month));
@@ -12,6 +13,7 @@ export function Transactions({ month, setMonth, onEdit }: { month: string; setMo
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [type, setType] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -33,6 +35,11 @@ export function Transactions({ month, setMonth, onEdit }: { month: string; setMo
   return (
     <div className="page">
       <MonthNav value={month} onChange={setMonth} />
+      <div className="page-head">
+        <p className="hint">Saisis tes opérations avec « + » ou importe le relevé CSV de ta banque.</p>
+        <button className="btn" onClick={() => setImporting(true)}>📥 Importer un relevé</button>
+      </div>
+      {importing && <ImportStatement onClose={() => setImporting(false)} />}
       <div className="filters">
         <input type="search" placeholder="Rechercher (note, catégorie, montant)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
         <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
