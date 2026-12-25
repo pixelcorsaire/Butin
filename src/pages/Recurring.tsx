@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { isSavings, PAYMENT_METHODS, SAVINGS_IN, SAVINGS_OUT, type Recurring, type TxType } from '../db';
-import { saveRecurring, softDelete, useCategories, useCategoryMap, useRecurrings } from '../data';
-import { centsToInput, currentMonth, money, monthLabel, parseAmount, uid } from '../utils';
+import { frequencyLabel, occurrences, saveRecurring, softDelete, useCategories, useCategoryMap, useRecurrings, yearlyCost } from '../data';
+import { addDays, centsToInput, currentMonth, dateInMonth, money, monthLabel, MONTHS_SHORT, parseAmount, todayISO, uid } from '../utils';
 import { ConfirmButton, Kpi, Modal } from '../components/ui';
 
 export function RecurringPage() {
@@ -10,26 +10,28 @@ export function RecurringPage() {
   const [editing, setEditing] = useState<Recurring | 'new' | null>(null);
 
   const active = recs.filter((r) => r.active && (!r.endMonth || r.endMonth >= currentMonth()));
-  const sum = (f: (r: Recurring) => boolean) => active.filter(f).reduce((s, r) => s + r.amount, 0);
+  // Totaux sur un an : un abonnement « toutes les 4 semaines » tombe environ 13 fois, pas 12.
+  const sum = (f: (r: Recurring) => boolean) => active.filter(f).reduce((s, r) => s + yearlyCost(r), 0);
+  const perMonth = (yearly: number) => money(Math.round(yearly / 12));
   const exp = sum((r) => r.type === 'expense' && !isSavings(r.categoryId));
   const inc = sum((r) => r.type === 'income' && !isSavings(r.categoryId));
   const save = sum((r) => r.categoryId === SAVINGS_OUT) - sum((r) => r.categoryId === SAVINGS_IN);
-  const subs = active.filter((r) => r.type === 'expense' && r.categoryId === 'cat-abonnements').reduce((s, r) => s + r.amount, 0);
+  const subs = sum((r) => r.type === 'expense' && r.categoryId === 'cat-abonnements');
 
   return (
     <div className="page">
       <div className="page-head">
-        <p className="hint">Loyer, abonnements, salaire… Ils sont ajoutés automatiquement chaque mois, à la date prévue.</p>
+        <p className="hint">Loyer, abonnements, salaire… Ils sont ajoutés automatiquement à la date prévue, chaque mois ou tous les X jours.</p>
         <button className="btn primary" onClick={() => setEditing('new')}>+ Ajouter</button>
       </div>
 
       <section className="kpis">
-        <Kpi label="Dépenses fixes / mois" tone="expense" value={money(exp)} sub={`Soit ${money(exp * 12)} par an`} />
-        <Kpi label="Revenus fixes / mois" tone="income" value={money(inc)} sub={`Soit ${money(inc * 12)} par an`} />
-        <Kpi label="Reste après charges fixes" value={money(inc - exp - save)}
-          sub={save ? `Par mois, après ${money(save)} d'épargne programmée` : 'Par mois'} />
-        <Kpi label="Abonnements" value={money(subs)} sub={`${money(subs * 12)} par an`} />
-        {save !== 0 && <Kpi label="Épargne programmée" value={money(save)} sub={`Soit ${money(save * 12)} par an`} />}
+        <Kpi label="Dépenses fixes / mois" tone="expense" value={perMonth(exp)} sub={`Soit ${money(exp)} par an`} />
+        <Kpi label="Revenus fixes / mois" tone="income" value={perMonth(inc)} sub={`Soit ${money(inc)} par an`} />
+        <Kpi label="Reste après charges fixes" value={perMonth(inc - exp - save)}
+          sub={save ? `Par mois, après ${perMonth(save)} d'épargne programmée` : 'Par mois'} />
+        <Kpi label="Abonnements" value={perMonth(subs)} sub={`${money(subs)} par an`} />
+        {save !== 0 && <Kpi label="Épargne programmée" value={perMonth(save)} sub={`Soit ${money(save)} par an`} />}
       </section>
 
       <section className="card">
@@ -45,7 +47,7 @@ export function RecurringPage() {
                   <span className="tx-main">
                     <span className="tx-title">{r.note || c?.name}</span>
                     <span className="tx-sub">
-                      Le {r.day} de chaque mois · {r.payment}{ended ? ' · en pause / terminé' : ''} · {money(r.amount * 12)}/an
+                      {frequencyLabel(r)} · {r.payment}{ended ? ' · en pause / terminé' : ''} · {money(yearlyCost(r))}/an
                     </span>
                   </span>
                   <span className={`tx-amount ${isSavings(r.categoryId) ? 'saving' : r.type}`}>{r.type === 'income' ? '+' : '−'}{money(r.amount)}</span>
@@ -72,6 +74,12 @@ function RecurringForm({ rec, onClose }: { rec: Recurring | null; onClose: () =>
   const [startMonth, setStartMonth] = useState(rec?.startMonth ?? currentMonth());
   const [endMonth, setEndMonth] = useState(rec?.endMonth ?? '');
   const [active, setActive] = useState(rec?.active ?? true);
+  // Rythme : 'month', un nombre de jours courant (7, 14, 28) ou 'custom'.
+  const [freq, setFreq] = useState(!rec?.everyDays ? 'month' : [7, 14, 28].includes(rec.everyDays) ? String(rec.everyDays) : 'custom');
+  const [customDays, setCustomDays] = useState(String(rec?.everyDays ?? 30));
+  const [startDate, setStartDate] = useState(rec?.startDate ?? (rec ? dateInMonth(currentMonth(), rec.day) : todayISO()));
+  const everyDays = freq === 'month' ? null : Number(freq === 'custom' ? customDays : freq);
+  const validDays = everyDays === null || (Number.isInteger(everyDays) && everyDays >= 1 && everyDays <= 730);
   const [error, setError] = useState('');
   const cats = categories.filter((c) => c.type === type);
 
@@ -80,13 +88,23 @@ function RecurringForm({ rec, onClose }: { rec: Recurring | null; onClose: () =>
     const cents = parseAmount(amount);
     if (!cents) return setError('Montant invalide');
     if (!cats.some((c) => c.id === categoryId)) return setError('Choisis une catégorie');
-    if (endMonth && endMonth < startMonth) return setError('La fin doit être après le début');
+    if (!validDays) return setError('Nombre de jours invalide (1 à 730)');
+    if (endMonth && endMonth < (everyDays ? startDate.slice(0, 7) : startMonth)) return setError('La fin doit être après le début');
     await saveRecurring({
       id: rec?.id ?? uid(), type, amount: cents, categoryId, note: note.trim(), payment,
-      day: Math.min(31, Math.max(1, day)), startMonth, endMonth: endMonth || null, active,
+      day: everyDays ? Number(startDate.slice(8, 10)) : Math.min(31, Math.max(1, day)),
+      startMonth: everyDays ? startDate.slice(0, 7) : startMonth,
+      endMonth: endMonth || null, active, everyDays, startDate: everyDays ? startDate : null,
     });
     onClose();
   }
+
+  // Aperçu des prochaines dates, pour vérifier le rythme d'un coup d'œil.
+  const nextDates = everyDays && validDays
+    ? occurrences({ id: '', day: 1, startMonth: '', endMonth: endMonth || null, everyDays, startDate } as Recurring,
+        todayISO(), addDays(startDate > todayISO() ? startDate : todayISO(), everyDays * 3)).slice(0, 3)
+        .map(({ date }) => `${Number(date.slice(8, 10))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`)
+    : [];
 
   async function remove() {
     if (!rec) return;
@@ -109,10 +127,33 @@ function RecurringForm({ rec, onClose }: { rec: Recurring | null; onClose: () =>
           <label className="field"><span>Montant (€)</span>
             <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
           </label>
-          <label className="field"><span>Jour du mois</span>
-            <input type="number" min={1} max={31} value={day} onChange={(e) => setDay(Number(e.target.value))} />
+          <label className="field"><span>Fréquence</span>
+            <select value={freq} onChange={(e) => setFreq(e.target.value)}>
+              <option value="month">Chaque mois</option>
+              <option value="7">Toutes les semaines</option>
+              <option value="14">Toutes les 2 semaines</option>
+              <option value="28">Toutes les 4 semaines</option>
+              <option value="custom">Tous les X jours…</option>
+            </select>
           </label>
         </div>
+        <div className="row2">
+          {everyDays === null ? (
+            <label className="field"><span>Jour du mois</span>
+              <input type="number" min={1} max={31} value={day} onChange={(e) => setDay(Number(e.target.value))} />
+            </label>
+          ) : (
+            <label className="field"><span>Date d'un prélèvement</span>
+              <input type="date" value={startDate} onChange={(e) => e.target.value && setStartDate(e.target.value)} />
+            </label>
+          )}
+          {freq === 'custom' && (
+            <label className="field"><span>Nombre de jours</span>
+              <input type="number" min={1} max={730} value={customDays} onChange={(e) => setCustomDays(e.target.value)} />
+            </label>
+          )}
+        </div>
+        {nextDates.length > 0 && <p className="hint">Prochains prélèvements : {nextDates.join(' · ')}</p>}
         <label className="field"><span>Libellé</span>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex. Loyer, Netflix, Salaire" maxLength={120} />
         </label>
@@ -127,9 +168,11 @@ function RecurringForm({ rec, onClose }: { rec: Recurring | null; onClose: () =>
           </div>
         </fieldset>
         <div className="row2">
-          <label className="field"><span>À partir de</span>
-            <input type="month" value={startMonth} onChange={(e) => e.target.value && setStartMonth(e.target.value)} />
-          </label>
+          {everyDays === null && (
+            <label className="field"><span>À partir de</span>
+              <input type="month" value={startMonth} onChange={(e) => e.target.value && setStartMonth(e.target.value)} />
+            </label>
+          )}
           <label className="field"><span>Jusqu'à (facultatif)</span>
             <input type="month" value={endMonth} onChange={(e) => setEndMonth(e.target.value)} />
           </label>
@@ -142,8 +185,8 @@ function RecurringForm({ rec, onClose }: { rec: Recurring | null; onClose: () =>
         <label className="check">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Actif
         </label>
-        {startMonth < currentMonth() && !rec && (
-          <p className="hint">Les opérations depuis {monthLabel(startMonth)} seront créées automatiquement.</p>
+        {!rec && (everyDays === null ? startMonth < currentMonth() : startDate < todayISO()) && (
+          <p className="hint">Les opérations depuis {monthLabel(everyDays === null ? startMonth : startDate.slice(0, 7))} seront créées automatiquement.</p>
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">

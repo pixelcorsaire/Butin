@@ -57,7 +57,7 @@ Pour relancer : tableau de bord Supabase > ton projet > **Restore project**. La 
 - **Opérations** : liste par jour, recherche, filtres, modification et suppression.
 - **Année** : graphiques mois par mois, épargne mensuelle, comparaison avec la même période de l'année précédente,
   faits marquants, détail et évolution par catégorie, revenus par catégorie, moyens de paiement.
-- **Récurrents** : loyer, abonnements, salaire… générés automatiquement chaque mois, avec leur coût annuel.
+- **Récurrents** : loyer, abonnements, salaire… générés automatiquement chaque mois ou tous les X jours (ex. toutes les 4 semaines), avec leur coût annuel.
 - **Réglages** : catégories et budgets mensuels, export CSV (Excel), sauvegarde et restauration JSON, synchro.
 
 ## Structure

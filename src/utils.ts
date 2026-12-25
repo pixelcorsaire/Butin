@@ -34,6 +34,12 @@ export function addMonths(ym: string, delta: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
+/** Décale une date AAAA-MM-JJ de n jours (calcul en UTC : pas de souci d'heure d'été). */
+export const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Écart en jours entre deux dates AAAA-MM-JJ (positif si b est après a). */
+export const diffDays = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
 export function daysInMonth(ym: string) {
   const [y, m] = ym.split('-').map(Number);
   return new Date(y, m, 0).getDate();

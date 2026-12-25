@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, isSavings, SAVINGS_IN, SAVINGS_OUT, type Category, type Recurring, type Transaction } from './db';
-import { addMonths, currentMonth, dateInMonth, todayISO } from './utils';
+import { addDays, addMonths, currentMonth, dateInMonth, diffDays, todayISO } from './utils';
 import { scheduleSync } from './sync';
 
 // ---------- Lecture (réactive : l'écran se met à jour tout seul) ----------
@@ -73,7 +73,53 @@ export async function softDelete(table: 'transactions' | 'categories' | 'recurri
 }
 
 /** Id déterministe : deux appareils génèrent la même opération, sans doublon. */
-export const recurringTxId = (recurringId: string, ym: string) => `rec-${recurringId}-${ym}`;
+export const recurringTxId = (recurringId: string, period: string) => `rec-${recurringId}-${period}`;
+
+/**
+ * Échéances d'un récurrent entre deux dates incluses.
+ * Mensuel : une par mois (id « …-AAAA-MM »). Tous les X jours : id « …-AAAA-MM-JJ ».
+ */
+export function occurrences(r: Recurring, from: string, to: string) {
+  const out: Array<{ id: string; date: string }> = [];
+  if (r.everyDays && r.startDate) {
+    const skip = Math.max(0, Math.ceil(diffDays(r.startDate, from) / r.everyDays));
+    for (let date = addDays(r.startDate, skip * r.everyDays); date <= to; date = addDays(date, r.everyDays)) {
+      if (r.endMonth && date.slice(0, 7) > r.endMonth) break;
+      out.push({ id: recurringTxId(r.id, date), date });
+    }
+    return out;
+  }
+  let ym = from.slice(0, 7) > r.startMonth ? from.slice(0, 7) : r.startMonth;
+  for (; ym <= to.slice(0, 7) && (!r.endMonth || ym <= r.endMonth); ym = addMonths(ym, 1)) {
+    const date = dateInMonth(ym, r.day);
+    if (date >= from && date <= to) out.push({ id: recurringTxId(r.id, ym), date });
+  }
+  return out;
+}
+
+/** Coût moyen sur un an (28 jours = environ 13 fois par an). */
+export const yearlyCost = (r: Recurring) => Math.round(r.amount * (r.everyDays ? 365 / r.everyDays : 12));
+
+/** « Le 5 de chaque mois », « Toutes les 4 semaines », « Tous les 30 jours ». */
+export function frequencyLabel(r: Recurring) {
+  if (!r.everyDays) return `Le ${r.day} de chaque mois`;
+  if (r.everyDays === 1) return 'Tous les jours';
+  if (r.everyDays === 7) return 'Toutes les semaines';
+  return r.everyDays % 7 === 0 ? `Toutes les ${r.everyDays / 7} semaines` : `Tous les ${r.everyDays} jours`;
+}
+
+/**
+ * Cette échéance est-elle déjà couverte par une opération créée avec un AUTRE rythme ou une autre
+ * date de départ ? Évite un doublon quand on passe un récurrent de « mensuel » à « 4 semaines ».
+ */
+function alreadyCovered(r: Recurring, date: string, existing: Transaction[]) {
+  const margin = r.everyDays ? Math.floor((r.everyDays - 1) / 2) : 13;
+  return existing.some((t) => {
+    const byDays = t.id.match(/-(\d{4}-\d{2}-\d{2})$/)?.[1];
+    if (!r.everyDays && !byDays) return false; // mensuel vers mensuel : l'id suffit
+    return Math.abs(diffDays(byDays ?? t.date, date)) <= margin;
+  });
+}
 
 /**
  * Crée les opérations des dépenses/revenus récurrents dont la date est passée.
@@ -81,25 +127,23 @@ export const recurringTxId = (recurringId: string, ym: string) => `rec-${recurri
  */
 export async function generateRecurring() {
   const today = todayISO();
-  const nowYm = currentMonth();
+  // Sécurité : jamais plus de 3 ans d'historique généré d'un coup.
+  const oldest = `${addMonths(currentMonth(), -36)}-01`;
   const recs = (await db.recurrings.toArray()).filter((r) => !r.deleted && r.active);
   const toAdd: Transaction[] = [];
 
   for (const r of recs) {
-    // Sécurité : jamais plus de 3 ans d'historique généré d'un coup.
-    let ym = r.startMonth < addMonths(nowYm, -36) ? addMonths(nowYm, -36) : r.startMonth;
-    while (ym <= nowYm && (!r.endMonth || ym <= r.endMonth)) {
-      const date = dateInMonth(ym, r.day);
-      if (date <= today) {
-        const id = recurringTxId(r.id, ym);
-        if (!(await db.transactions.get(id))) {
-          toAdd.push({
-            id, type: r.type, amount: r.amount, categoryId: r.categoryId, date,
-            note: r.note, payment: r.payment, recurringId: r.id, ...stamp(),
-          });
-        }
-      }
-      ym = addMonths(ym, 1);
+    const existing = await db.transactions.where('recurringId').equals(r.id).toArray();
+    for (const { id, date } of occurrences(r, oldest, today)) {
+      if ((await db.transactions.get(id)) || alreadyCovered(r, date, existing)) continue;
+      // Déjà saisie à la main ou importée du relevé (même montant et catégorie, à quelques jours près).
+      const margin = r.everyDays ? Math.min(4, Math.floor((r.everyDays - 1) / 2)) : 4;
+      const near = await db.transactions.where('date').between(addDays(date, -margin), addDays(date, margin), true, true).toArray();
+      if (near.some((t) => !t.deleted && !t.recurringId && t.type === r.type && t.amount === r.amount && t.categoryId === r.categoryId)) continue;
+      toAdd.push({
+        id, type: r.type, amount: r.amount, categoryId: r.categoryId, date,
+        note: r.note, payment: r.payment, recurringId: r.id, ...stamp(),
+      });
     }
   }
   if (toAdd.length) {
@@ -108,13 +152,13 @@ export async function generateRecurring() {
   }
 }
 
-/** Récurrents actifs du mois pas encore passés (prélèvements à venir). */
+/** Échéances du mois pas encore passées (un récurrent peut y tomber plusieurs fois). */
 export function upcomingRecurring(recs: Recurring[], ym: string) {
-  const today = todayISO();
-  return recs.filter((r) => {
-    if (!r.active || r.startMonth > ym || (r.endMonth && r.endMonth < ym)) return false;
-    return dateInMonth(ym, r.day) > today;
-  });
+  const from = addDays(todayISO(), 1);
+  return recs
+    .filter((r) => r.active)
+    .flatMap((r) => occurrences(r, from, dateInMonth(ym, 31)).map((o) => ({ ...r, txId: o.id, date: o.date })))
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // ---------- Calculs ----------

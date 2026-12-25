@@ -46,6 +46,10 @@ export interface Recurring extends SyncFields {
   startMonth: string;
   endMonth: string | null;
   active: boolean;
+  /** Rythme en jours (28 = toutes les 4 semaines). Vide = chaque mois, au jour `day`. */
+  everyDays?: number | null;
+  /** Date d'un premier prélèvement (AAAA-MM-JJ), point de départ du rythme en jours. */
+  startDate?: string | null;
 }
 
 export type TableName = 'categories' | 'transactions' | 'recurrings';

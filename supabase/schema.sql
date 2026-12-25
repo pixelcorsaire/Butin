@@ -43,6 +43,10 @@ create table if not exists public.recurrings (
   primary key (user_id, id)
 );
 
+-- Récurrents tous les X jours (ajouté en v1.1) : sans effet si les colonnes existent déjà.
+alter table public.recurrings add column if not exists every_days integer;
+alter table public.recurrings add column if not exists start_date date;
+
 create table if not exists public.transactions (
   id text not null,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,

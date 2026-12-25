@@ -1,6 +1,6 @@
 import { db, SAVINGS_IN, SAVINGS_OUT, type Category, type Transaction, type TxType } from './db';
-import { recurringTxId } from './data';
-import { addMonths, dateInMonth } from './utils';
+import { occurrences } from './data';
+import { addDays, diffDays } from './utils';
 
 /**
  * Import d'un export CSV de la Caisse d'Épargne (et des banques au format proche).
@@ -194,7 +194,7 @@ function fromBankCategory(l: BankLine, cats: Category[]): string | undefined {
 
 // ---------- Préparation de l'import ----------
 
-const dayDiff = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+const dayDiff = (a: string, b: string) => Math.abs(diffDays(a, b));
 
 /**
  * Pour chaque ligne : id stable (référence bancaire), détection de ce qui est déjà dans Butin
@@ -235,19 +235,23 @@ export async function prepareImport(lines: BankLine[], cats: Category[]): Promis
     if (byId.has(id)) status = 'imported';
     else {
       // Prélèvement prévu dans tes récurrents ? On prend son id : pas de doublon à la génération.
-      const ym = l.date.slice(0, 7);
-      const rec = recs.find((r) => r.type === l.type && r.amount === l.amount
-        && [addMonths(ym, -1), ym, addMonths(ym, 1)].some((m) => r.startMonth <= m && (!r.endMonth || m <= r.endMonth)
-          && dayDiff(dateInMonth(m, r.day), l.date) <= 5 && !used.has(recurringTxId(r.id, m))));
-      if (rec) {
-        const m = [addMonths(ym, -1), ym, addMonths(ym, 1)].find((x) => dayDiff(dateInMonth(x, rec.day), l.date) <= 5)!;
-        id = recurringTxId(rec.id, m);
-        recurringId = rec.id;
-        categoryId = rec.categoryId;
-        label = rec.note || label;
+      const match = recs
+        .filter((r) => r.type === l.type && r.amount === l.amount)
+        .flatMap((r) => {
+          const margin = r.everyDays ? Math.min(5, Math.floor((r.everyDays - 1) / 2)) : 5;
+          return occurrences(r, addDays(l.date, -margin), addDays(l.date, margin)).map((o) => ({ ...o, rec: r }));
+        })
+        .filter((o) => !used.has(o.id))
+        .sort((a, b) => dayDiff(a.date, l.date) - dayDiff(b.date, l.date))[0];
+      if (match) {
+        id = match.id;
+        recurringId = match.rec.id;
+        categoryId = match.rec.categoryId;
+        label = match.rec.note || label;
         used.add(id);
         if (byId.has(id)) status = 'duplicate';
-      } else {
+      }
+      if (status === 'new') {
         // Saisie manuelle du même montant à quelques jours près.
         const dup = all.find((t) => !t.deleted && !t.id.startsWith('bank-') && !used.has(t.id)
           && t.type === l.type && t.amount === l.amount && dayDiff(t.date, l.date) <= 4);

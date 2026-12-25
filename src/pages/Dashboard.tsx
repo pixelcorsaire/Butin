@@ -1,6 +1,6 @@
 import { isSavings, SAVINGS_IN, SAVINGS_OUT, type Recurring, type Transaction } from '../db';
 import { byCategory, monthRange, totals, upcomingRecurring, useCategories, useCategoryMap, useRecurrings, useTransactions } from '../data';
-import { addMonths, currentMonth, dateInMonth, daysInMonth, fmtPct, money, MONTHS_SHORT, pctChange, todayISO } from '../utils';
+import { addMonths, currentMonth, daysInMonth, diffDays, fmtPct, money, MONTHS_SHORT, pctChange, todayISO } from '../utils';
 import { BarList, BudgetGauge, Delta, Kpi, MonthNav } from '../components/ui';
 import { TxRow } from '../components/TxRow';
 
@@ -113,11 +113,11 @@ export function Dashboard({ month, setMonth, onEdit, goTo }: {
               <ul className="upcoming">
                 {upcoming.map((r) => {
                   const c = catMap.get(r.categoryId);
-                  const inDays = Number(dateInMonth(month, r.day).slice(8, 10)) - dayNow;
+                  const inDays = diffDays(todayISO(), r.date);
                   const saving = isSavings(r.categoryId);
                   return (
-                    <li key={r.id} className={inDays <= 3 ? 'soon' : ''}>
-                      <span className="up-date"><strong>{Number(dateInMonth(month, r.day).slice(8, 10))}</strong><span>{MONTHS_SHORT[Number(month.slice(5, 7)) - 1]}</span></span>
+                    <li key={r.txId} className={inDays <= 3 ? 'soon' : ''}>
+                      <span className="up-date"><strong>{Number(r.date.slice(8, 10))}</strong><span>{MONTHS_SHORT[Number(month.slice(5, 7)) - 1]}</span></span>
                       <span className="tx-main">
                         <span className="tx-title"><span aria-hidden>{c?.icon ?? '❔'}</span> {r.note || c?.name}</span>
                         <span className="tx-sub">{inDays === 1 ? 'demain' : `dans ${inDays} j`} · {r.payment}{r.note && c ? ` · ${c.name}` : ''}</span>
